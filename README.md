@@ -53,6 +53,8 @@ All keys use the `cp:` prefix, so the board can share a database with other apps
 - Per note: 10 colours, font size A−/A+ (10–64), bullets (button, or `- ` at the start of a line; Enter
   continues the list, Tab/Shift+Tab indents), delete (press twice when the note has text).
 - Voting: `+N` on each note, one vote per browser per note; press again to take it back.
+- Phones: the top bar shrinks to one row of icon buttons and people become initials; a minimap at the
+  bottom right shows the whole board and where you are; tap or drag it to move.
 - People: your name and colour at the top right; notes others are editing get an outline with their name.
 - Undo/redo (buttons, ⌘Z / ⇧⌘Z, Ctrl+Y): your own actions in this tab — create, delete, move, resize,
   colour, font size, text, bullets, votes. Text undo reverses only your edit and keeps what others typed.
