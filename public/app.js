@@ -98,8 +98,9 @@ $("myColor").addEventListener("input", (e) => {
 });
 function paintPeople() {
   const ul = $("people"); ul.replaceChildren();
-  for (const u of [{ name: `${myName} (나)`, color: myColor }, ...others]) {
-    const li = document.createElement("li"); li.textContent = u.name; li.style.background = u.color; ul.appendChild(li);
+  for (const u of [{ name: `${myName} (나)`, color: myColor, mine: true }, ...others]) {
+    const li = document.createElement("li"); li.textContent = u.name; li.style.background = u.color;
+    li.dataset.i = [...(u.name.replace(/\s*\(나\)$/, "").trim().split(/\s+/).at(-1) ?? "")][0] ?? "?"; // "익명 펭귄" -> "펭" li.title = u.name; if (u.mine) li.className = "mine"; ul.appendChild(li);
   }
 }
 function paintEditors() {
@@ -206,6 +207,7 @@ function paint(n) {
   n.vote.setAttribute("aria-pressed", mine);
   n.vote.title = mine ? "공감 취소" : "공감 (+1)";
   n.vote.setAttribute("aria-label", `공감 ${votes.length}개, ${mine ? "누르면 취소" : "누르면 공감"}`);
+  drawMini();
 }
 
 function makeNote(d) {
@@ -236,7 +238,7 @@ function makeNote(d) {
   wire(n); paint(n); paintEditors();
   return n;
 }
-function removeNote(id) { const n = notes.get(id); if (!n) return; n.el.remove(); notes.delete(id); }
+function removeNote(id) { const n = notes.get(id); if (!n) return; n.el.remove(); notes.delete(id); drawMini(); }
 
 function wire(n) {
   const { el, ta } = n;
@@ -427,6 +429,44 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "z" || (k === "y" && e.ctrlKey && !e.metaKey)) { e.preventDefault(); step(k === "z" && !e.shiftKey); }
 }, true);
+
+// ---- minimap (phones only): the whole board, its notes, and the part on screen; tap or drag to move ----
+const mini = $("minimap"), miniCtx = mini.getContext("2d"), BOARD_W = 4000, BOARD_H = 3000;
+const phone = matchMedia("(max-width: 640px), (pointer: coarse) and (max-width: 900px)");
+let miniQueued = false;
+function drawMini() {
+  if (!phone.matches || miniQueued) return;
+  miniQueued = true;
+  requestAnimationFrame(() => {
+    miniQueued = false;
+    const dpr = devicePixelRatio || 1, w = mini.clientWidth, h = mini.clientHeight;
+    if (mini.width !== Math.round(w * dpr)) { mini.width = Math.round(w * dpr); mini.height = Math.round(h * dpr); }
+    const k = (w / BOARD_W) * dpr, css = getComputedStyle(document.documentElement);
+    miniCtx.clearRect(0, 0, mini.width, mini.height);
+    for (const n of [...notes.values()].sort((a, b) => (a.data.z ?? 0) - (b.data.z ?? 0))) {
+      const d = n.data;
+      miniCtx.fillStyle = css.getPropertyValue(`--n-${d.color}`).trim() || "#fff3a6";
+      miniCtx.fillRect(d.x * k, d.y * k, Math.max(2, d.w * k), Math.max(2, d.h * k));
+      miniCtx.strokeStyle = "rgb(0 0 0 / .25)"; miniCtx.lineWidth = 1;
+      miniCtx.strokeRect(d.x * k, d.y * k, Math.max(2, d.w * k), Math.max(2, d.h * k));
+    }
+    miniCtx.strokeStyle = css.getPropertyValue("--accent").trim(); miniCtx.lineWidth = 1.5 * dpr;
+    miniCtx.strokeRect(scroller.scrollLeft * k, scroller.scrollTop * k, scroller.clientWidth * k, scroller.clientHeight * k);
+  });
+}
+function miniGo(e) {
+  const r = mini.getBoundingClientRect(), k = BOARD_W / r.width;
+  scroller.scrollTo({ left: (e.clientX - r.left) * k - scroller.clientWidth / 2, top: (e.clientY - r.top) * k - scroller.clientHeight / 2 });
+}
+mini.addEventListener("pointerdown", (e) => {
+  e.preventDefault(); mini.setPointerCapture(e.pointerId); miniGo(e);
+  const move = (ev) => miniGo(ev);
+  mini.addEventListener("pointermove", move);
+  mini.addEventListener("pointerup", () => mini.removeEventListener("pointermove", move), { once: true });
+});
+scroller.addEventListener("scroll", drawMini, { passive: true });
+addEventListener("resize", drawMini);
+phone.addEventListener?.("change", drawMini);
 
 // ---- access key: nothing loads until the server accepts it ----
 const gate = $("gate"), gateKey = $("gateKey"), gateMsg = $("gateMsg");

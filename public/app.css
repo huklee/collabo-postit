@@ -61,4 +61,22 @@ button, input { font: inherit; color: inherit; }
 .resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none;
   background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / .18) 50%, rgb(0 0 0 / .18) 60%, transparent 60%, transparent 75%, rgb(0 0 0 / .18) 75%, rgb(0 0 0 / .18) 85%, transparent 85%); }
 
-@media (max-width: 640px) { .hint { display: none; } .me { margin-left: 0; } }
+.minimap { display: none; }
+
+/* phones: one compact row on top, a minimap at the bottom right */
+@media (max-width: 640px), (pointer: coarse) and (max-width: 900px) {
+  .top { flex-wrap: nowrap; gap: 6px; padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px; }
+  .top h1, .hint, .lbl { display: none; }
+  .top .btn { min-width: 40px; height: 36px; padding: 0 10px; font-size: 18px; line-height: 1; }
+  .me { margin-left: auto; min-width: 0; }
+  #myName { width: 76px; min-width: 0; height: 32px; }
+  .people { flex-wrap: nowrap; gap: 3px; max-width: 30vw; overflow: hidden; }
+  .people li { font-size: 0; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
+  .people li::before { content: attr(data-i); font-size: 11px; font-weight: 700; }
+  .people li.mine { display: none; }
+  .conn { display: none; }
+  .conn.off { display: block; position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 3; padding: 4px 10px; border-radius: 12px; background: var(--panel); box-shadow: var(--note-shadow); }
+  .note .size { display: none; } /* keeps the note bar inside a 180px note */
+  .tool { height: 28px; }
+  .minimap { display: block; position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 3; width: 132px; height: 99px; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--note-shadow); touch-action: none; opacity: .92; }
+}
