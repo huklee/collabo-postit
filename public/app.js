@@ -144,12 +144,34 @@ function setText(n, nu) {
   const ta = n.ta, old = ta.value;
   if (old === nu) return;
   n.textBreak = true; // the next typing starts a new undo step
-  if (document.activeElement !== ta) { ta.value = nu; n.prevVal = nu; autoFit(n); return; }
+  if (document.activeElement !== ta) { ta.value = nu; n.prevVal = nu; renderView(n); autoFit(n); return; }
   const d = splice(old, nu);
   const shift = (i) => (i <= d.at ? i : i >= d.at + d.del ? i + d.ins.length - d.del : d.at + d.ins.length);
   const a = shift(ta.selectionStart), b = shift(ta.selectionEnd);
   ta.value = nu; ta.setSelectionRange(a, b); n.prevVal = nu;
-  autoFit(n);
+  renderView(n); autoFit(n);
+}
+// **bold** and __underline__ are stored as markers in the text. While a note is not being edited, a
+// formatted copy is drawn behind its textarea (whose own text is then transparent).
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function formatted(text) {
+  return esc(text).replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, "<strong>$1</strong>").replace(/__(?=\S)([^\n]*?\S)__/g, "<u>$1</u>") + "\n";
+}
+function renderView(n) { n.view.innerHTML = formatted(n.ta.value); n.el.classList.toggle("has-fmt", /\*\*\S|__\S/.test(n.ta.value)); }
+// wrap the selection in a marker, or take it off if it is already there
+function toggleMark(n, mark) {
+  const ta = n.ta, v = ta.value, a = ta.selectionStart, b = ta.selectionEnd, L = mark.length;
+  ta.focus();
+  if (v.slice(a - L, a) === mark && v.slice(b, b + L) === mark) {
+    ta.setRangeText(v.slice(a, b), a - L, b + L, "select");
+  } else if (a !== b && v.slice(a, a + L) === mark && v.slice(b - L, b) === mark && b - a >= 2 * L) {
+    ta.setRangeText(v.slice(a + L, b - L), a, b, "select");
+  } else {
+    ta.setRangeText(mark + v.slice(a, b) + mark, a, b, "select");
+    ta.setSelectionRange(a + L, b + L);
+  }
+  renderView(n); autoFit(n); recordText(n);
+  throttle(`t:${n.data.id}`, 300, () => sendText(n));
 }
 // Until someone resizes a note by hand it grows (and shrinks back, down to the default) with its text.
 // Only the person editing measures and sends the new height; everyone else gets it from the server.
@@ -157,7 +179,7 @@ function autoFit(n) {
   if (n.data.manual) return;
   const ta = n.ta, s = ta.style, top = ta.scrollTop;
   s.flex = "none"; s.height = "0px";
-  const need = ta.offsetTop + ta.scrollHeight + 2;
+  const need = n.body.offsetTop + ta.scrollHeight + 2;
   s.flex = ""; s.height = ""; ta.scrollTop = top;
   const h = Math.min(900, Math.max(DEFAULT_H, Math.ceil(need)));
   if (h !== n.data.h) local(n, { h });
@@ -198,7 +220,7 @@ function paint(n) {
   n.el.classList.toggle("manual", !!d.manual);
   const wrap = d.manual ? "off" : "soft"; // a hand-sized note scrolls both ways instead of rewrapping
   if (n.ta.wrap !== wrap) n.ta.wrap = wrap;
-  n.ta.style.fontSize = `${d.fontSize}px`;
+  n.body.style.fontSize = `${d.fontSize}px`;
   n.size.textContent = d.fontSize;
   n.colorBtn.style.background = `var(--n-${d.color})`;
   for (const b of n.palette.children) b.setAttribute("aria-pressed", b.dataset.color === d.color);
@@ -218,21 +240,25 @@ function makeNote(d) {
       <button class="tool color" type="button" title="색 바꾸기" aria-label="색 바꾸기" aria-expanded="false"></button>
       <button class="tool vote" type="button" data-act="vote" aria-pressed="false"></button>
       <span class="grip"></span>
-      <button class="tool" type="button" data-act="bullet" title="글머리 기호 (줄 맨 앞에서 - 다음 띄어쓰기도 돼요)" aria-label="글머리 기호">•≡</button>
       <button class="tool" type="button" data-act="smaller" title="글자 작게" aria-label="글자 작게">A−</button>
       <span class="size"></span>
       <button class="tool" type="button" data-act="bigger" title="글자 크게" aria-label="글자 크게">A+</button>
       <button class="tool" type="button" data-act="delete" title="지우기" aria-label="지우기">✕</button>
     </div>
     <div class="palette" hidden>${COLORS.map((c) => `<button type="button" data-color="${c}" style="background:var(--n-${c})" title="${COLOR_NAMES[c]}" aria-label="${COLOR_NAMES[c]}"></button>`).join("")}</div>
-    <textarea spellcheck="false" placeholder="여기에 입력" aria-label="포스트잇 내용"></textarea>
+    <div class="fmt" role="toolbar" aria-label="서식">
+      <button class="tool" type="button" data-fmt="bullet" title="글머리 기호 (줄 맨 앞에서 - 다음 띄어쓰기도 돼요)" aria-label="글머리 기호">•≡</button>
+      <button class="tool" type="button" data-fmt="bold" title="굵게 (⌘B)" aria-label="굵게"><b>B</b></button>
+      <button class="tool" type="button" data-fmt="underline" title="밑줄 (⌘U)" aria-label="밑줄"><u>U</u></button>
+    </div>
+    <div class="body"><div class="view" aria-hidden="true"></div><textarea spellcheck="false" placeholder="여기에 입력" aria-label="포스트잇 내용"></textarea></div>
     <div class="resize" title="끌어서 크기 조절 · 더블클릭하면 내용에 맞춤" aria-hidden="true"></div>`;
   const n = {
-    data: { ...d }, el, ta: el.querySelector("textarea"), who: el.querySelector(".who"), size: el.querySelector(".size"),
+    data: { ...d }, el, ta: el.querySelector("textarea"), body: el.querySelector(".body"), view: el.querySelector(".view"), who: el.querySelector(".who"), size: el.querySelector(".size"),
     colorBtn: el.querySelector(".color"), palette: el.querySelector(".palette"), vote: el.querySelector(".vote"),
     known: d.text, lbase: d.text, prevVal: d.text, rev: d.v, inflight: false, dirty: false, composing: false, ime: 0, queue: [], touched: {},
   };
-  n.ta.value = d.text;
+  n.ta.value = d.text; renderView(n);
   notes.set(d.id, n);
   board.appendChild(el);
   wire(n); paint(n); paintEditors();
@@ -282,7 +308,6 @@ function wire(n) {
     const btn = e.target.closest("[data-act]"), what = btn?.dataset.act;
     if (what === "bigger") act(n, { fontSize: Math.min(64, n.data.fontSize + 2) });
     else if (what === "smaller") act(n, { fontSize: Math.max(10, n.data.fontSize - 2) });
-    else if (what === "bullet") toggleBullets(n);
     else if (what === "vote") { vote(n); record({ t: "vote", id: n.data.id }); }
     else if (what === "delete") {
       if (!n.ta.value.trim() || armed) {
@@ -293,10 +318,12 @@ function wire(n) {
   });
 
   ta.addEventListener("focus", () => {
+    el.classList.add("typing");
     if ((n.data.z ?? 0) < maxZ()) local(n, { z: maxZ() + 1 });
     myFocus = n.data.id; presence(true);
   });
-  ta.addEventListener("blur", () => { if (myFocus === n.data.id) { myFocus = null; presence(true); } });
+  ta.addEventListener("blur", () => {
+    el.classList.remove("typing"); if (myFocus === n.data.id) { myFocus = null; presence(true); } });
   // Korean IME: a syllable is "composing" until it is committed. Safari sends its last input event after
   // compositionend, and the next syllable can start in the same keystroke, so only clear the flag a tick
   // later and only if no new composition began meanwhile.
@@ -310,12 +337,21 @@ function wire(n) {
       reconcile(n);
     }, 0);
   });
-  ta.addEventListener("input", () => { autoFit(n); recordText(n); throttle(`t:${n.data.id}`, 300, () => sendText(n)); });
+  ta.addEventListener("scroll", () => { n.view.scrollTop = ta.scrollTop; n.view.scrollLeft = ta.scrollLeft; });
+  el.querySelector(".fmt").addEventListener("pointerdown", (e) => e.preventDefault()); // keep the caret in the text
+  el.querySelector(".fmt").addEventListener("click", (e) => {
+    const f = e.target.closest("[data-fmt]")?.dataset.fmt;
+    if (f === "bullet") toggleBullets(n); else if (f === "bold") toggleMark(n, "**"); else if (f === "underline") toggleMark(n, "__");
+  });
+  ta.addEventListener("input", () => { renderView(n); autoFit(n); recordText(n); throttle(`t:${n.data.id}`, 300, () => sendText(n)); });
   ta.addEventListener("keydown", (e) => {
     if (e.isComposing || e.keyCode === 229 || n.composing) return; // the IME owns this key
     const v = ta.value, a = ta.selectionStart, ls0 = v.lastIndexOf("\n", a - 1) + 1, before = v.slice(ls0, a);
     const lineEnd = v.indexOf("\n", a) === -1 ? v.length : v.indexOf("\n", a);
     let edited = false;
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "b" || e.key === "u")) {
+      e.preventDefault(); toggleMark(n, e.key === "b" ? "**" : "__"); return;
+    }
     if (e.key === "Enter" && !e.shiftKey && /^\s*• /.test(v.slice(ls0)) && a === ta.selectionEnd) {
       e.preventDefault(); edited = true;
       if (/^\s*• $/.test(before) && lineEnd === a) ta.setRangeText("", ls0, a, "end"); // empty bullet ends the list
@@ -327,7 +363,7 @@ function wire(n) {
       if (!e.shiftKey) ta.setRangeText("  ", ls0, ls0, "preserve");
       else if (v.startsWith("  ", ls0)) ta.setRangeText("", ls0, ls0 + 2, "preserve");
     }
-    if (edited) { autoFit(n); recordText(n); throttle(`t:${n.data.id}`, 300, () => sendText(n)); }
+    if (edited) { renderView(n); autoFit(n); recordText(n); throttle(`t:${n.data.id}`, 300, () => sendText(n)); }
   });
 }
 
@@ -340,7 +376,7 @@ function toggleBullets(n) {
   const next = lines.map((l) => (on ? l.replace(/^(\s*)• /, "$1") : l.replace(/^(\s*)/, "$1• "))).join("\n");
   ta.focus(); ta.setRangeText(next, a, b, "select");
   if (lines.length === 1) ta.setSelectionRange(a + next.length, a + next.length);
-  autoFit(n); recordText(n);
+  renderView(n); autoFit(n); recordText(n);
   throttle(`t:${n.data.id}`, 300, () => sendText(n));
 }
 
@@ -429,6 +465,43 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "z" || (k === "y" && e.ctrlKey && !e.metaKey)) { e.preventDefault(); step(k === "z" && !e.shiftKey); }
 }, true);
+
+// ---- export: the whole board as one Markdown file, in reading order (top to bottom, then left to right) ----
+// notes keep **bold** as is; __underline__ becomes <u>…</u>, since Markdown reads __ as bold
+const md = (s) => s.replace(/__(?=\S)(.*?\S)__/g, "<u>$1</u>");
+function boardMarkdown() {
+  const ROW = 160; // notes whose tops are this close count as one row
+  const list = [...notes.values()].map((n) => ({ d: n.data, text: n.ta.value.replace(/\s+$/, "") })).filter((x) => x.text.trim());
+  list.sort((a, b) => Math.floor(a.d.y / ROW) - Math.floor(b.d.y / ROW) || a.d.x - b.d.x);
+  const pad = (v) => String(v).padStart(2, "0"), now = new Date();
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const out = [`# 포스트잇 보드`, "", `${stamp}에 내보냄 · 메모 ${list.length}개 · 공감 ${list.reduce((s, x) => s + (x.d.votes?.length ?? 0), 0)}개`, ""];
+  const title = (x, i) => md(x.text.split("\n").find((l) => l.trim())?.replace(/^\s*• /, "").trim() ?? `메모 ${i + 1}`);
+  const ranked = list.map((x, i) => ({ x, i })).filter(({ x }) => x.d.votes?.length).sort((a, b) => b.x.d.votes.length - a.x.d.votes.length);
+  if (ranked.length) {
+    out.push("## 공감 순위", "", "| 순위 | 메모 | 공감 |", "|---:|---|---:|");
+    ranked.forEach(({ x, i }, r) => out.push(`| ${r + 1} | ${title(x, i).replace(/\|/g, "\\|")} | ${x.d.votes.length} |`));
+    out.push("", "## 메모", "");
+  }
+  list.forEach(({ d, text }, i) => {
+    const lines = text.split("\n"), first = lines[0].trim();
+    const titled = first && !/^\s*• /.test(lines[0]);
+    const votes = d.votes?.length ?? 0;
+    out.push(`${ranked.length ? "###" : "##"} ${md(titled ? first.replace(/^#+\s*/, "") : `메모 ${i + 1}`)}`, "", `공감 ${votes}`, "");
+    const body = (titled ? lines.slice(1) : lines)
+      .map((l) => { const m = l.match(/^(\s*)• (.*)$/); return m ? `${"  ".repeat(Math.floor(m[1].length / 2))}- ${md(m[2])}` : l.trim() ? `${md(l.trim())}  ` : ""; });
+    while (body.length && !body[0]) body.shift();
+    if (body.length) out.push(...body, "");
+  });
+  return out.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+$("export").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([boardMarkdown()], { type: "text/markdown;charset=utf-8" }));
+  const a = document.createElement("a"), d = new Date(), pad = (v) => String(v).padStart(2, "0");
+  a.href = url; a.download = `postit-board-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.md`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+});
 
 // ---- minimap (phones only): the whole board, its notes, and the part on screen; tap or drag to move ----
 const mini = $("minimap"), miniCtx = mini.getContext("2d"), BOARD_W = 4000, BOARD_H = 3000;

@@ -50,8 +50,12 @@ All keys use the `cp:` prefix, so the board can share a database with other apps
 - New note: the "+ 새 포스트잇" button or double-click an empty spot. Drag the top bar to move.
 - Size: a note grows and shrinks with its text until you resize it by hand (bottom-right corner). A
   hand-sized note keeps its size and scrolls right and down; double-click the corner to fit the text again.
-- Per note: 10 colours, font size A−/A+ (10–64), bullets (button, or `- ` at the start of a line; Enter
-  continues the list, Tab/Shift+Tab indents), delete (press twice when the note has text).
+- Per note: 10 colours, font size A−/A+ (10–64), delete (press twice when the note has text).
+- Formatting (a small bar above the note while you type): bullets (or `- ` at the start of a line; Enter
+  continues the list, Tab/Shift+Tab indents), **bold** (⌘B) and underline (⌘U). Bold and underline are
+  stored as `**…**` / `__…__` in the text and shown formatted when the note is not being edited.
+- Export: the top-bar button downloads the whole board as Markdown, in reading order, with each note's
+  vote count and a ranking of voted notes. Underline is written as `<u>…</u>`.
 - Voting: `+N` on each note, one vote per browser per note; press again to take it back.
 - Phones: the top bar shrinks to one row of icon buttons and people become initials; a minimap at the
   bottom right shows the whole board and where you are; tap or drag it to move.
