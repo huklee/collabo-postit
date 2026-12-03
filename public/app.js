@@ -6,7 +6,10 @@ const COLORS = ["yellow", "pink", "green", "blue", "purple", "orange", "red", "t
 const COLOR_NAMES = { yellow: "노랑", pink: "분홍", green: "초록", blue: "파랑", purple: "보라", orange: "주황", red: "빨강", teal: "청록", lime: "연두", gray: "회색" };
 const DEFAULT_H = 140; // matches DEFAULTS in api/_lib.js
 const USER_COLORS = ["#e5484d", "#f76b15", "#d6a400", "#30a46c", "#12a594", "#0090ff", "#3e63dd", "#8e4ec6", "#d6409f", "#6e56cf"];
-const ANIMALS = ["수달", "다람쥐", "고양이", "펭귄", "여우", "판다", "토끼", "부엉이", "고래", "햄스터"];
+const ANIMALS = ["수달", "다람쥐", "고양이", "펭귄", "여우", "판다", "토끼", "부엉이", "고래", "햄스터",
+  "강아지", "코알라", "기린", "코끼리", "사자", "호랑이", "치타", "하마", "얼룩말", "캥거루",
+  "돌고래", "물개", "북극곰", "너구리", "고슴도치", "알파카", "라마", "미어캣", "나무늘보", "두더지",
+  "오리", "참새", "앵무새", "두루미", "공작", "거북이", "개구리", "도롱뇽", "해파리", "문어"];
 const GEOM = ["x", "y", "w", "h", "z", "fontSize", "color", "manual"];
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -14,7 +17,8 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 let key = ls.get("postit:key"), started = false;
 let uid = ls.get("postit:uid");
 if (!uid) { uid = crypto.randomUUID(); ls.set("postit:uid", uid); }
-let myName = ls.get("postit:name") || `익명 ${pick(ANIMALS)}`;
+let myName = (ls.get("postit:name") || pick(ANIMALS)).replace(/^익명 /, ""); // older versions prefixed "익명 "
+ls.set("postit:name", myName);
 let myColor = ls.get("postit:color") || pick(USER_COLORS);
 $("myName").value = myName; $("myColor").value = myColor;
 $("myColor").parentElement.style.background = myColor;
