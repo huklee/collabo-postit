@@ -1,0 +1,6 @@
+data/
+node_modules/
+.vercel/
+.env*
+.vercel
+LOCAL.md
